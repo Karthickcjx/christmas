@@ -1,7 +1,7 @@
 ﻿const get=id=>document.getElementById(id);
 const audio=document.querySelector('audio'),object=get('object'),motion=get('motion'),music=get('music');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let paused=reduced.matches,opened=false,chosen=false,mode=0;
+let paused=reduced.matches,opened=false,musicEnabled=true,mode=0;
 const duration=7.95;
 const revealLocation=gl.getUniformLocation(program,'reveal');
 let elapsed=0,reveal=0,last=performance.now(),hover=0,turn=0,target=0,burst=0;
@@ -10,18 +10,38 @@ const deliveries=[];
 const windLocation=gl.getUniformLocation(program,'wind');
 let tree;
 function musicLabel(){
-  const label=audio.paused?'Music off':'Music on';
+  const label=musicEnabled?'Music on':'Music off';
   music.querySelector('span').textContent=label;
   music.ariaLabel=label;
-  music.title=audio.paused?'Play music':'Pause music';
+  music.title=musicEnabled?'Turn music off':'Turn music on';
 }
 audio.volume=.55;
-audio.onplay=audio.onpause=musicLabel;
+function startMusic(){
+  if(!musicEnabled || !audio.paused)return;
+  audio.play().catch(error=>{
+    if(!musicEnabled || error.name==='AbortError')return;
+    if(error.name==='NotAllowedError'){
+      music.title='Music enabled. Interact with the scene to start playback.';
+      return;
+    }
+    musicEnabled=false;
+    musicLabel();
+    music.title='Unable to play music. Try again.';
+  });
+}
+audio.onplaying=musicLabel;
 musicLabel();
-function play(){audio.play().catch(()=>{musicLabel();music.title='Unable to play music. Try again.'})}
+startMusic();
+// Browsers can require a user gesture before allowing audible playback.
+function unlockMusic(event){
+  if(!music.contains(event.target))startMusic();
+}
+document.addEventListener('click',unlockMusic,true);
+document.addEventListener('keydown',unlockMusic,true);
 music.onclick=()=>{
-  chosen=true;
-  if(audio.paused)play();else audio.pause();
+  musicEnabled=!musicEnabled;
+  musicLabel();
+  if(musicEnabled)startMusic();else audio.pause();
 };
 function motionLabel(){
   motion.ariaLabel=motion.title=paused?'Resume animation':'Pause animation';
@@ -50,7 +70,6 @@ object.onclick=()=>{
     object.ariaLabel='Change the lights. Current color is '+['warm gold','ice blue','multicolor'][mode];
     draw(0);
   }else{
-    if(!chosen&&audio.paused)play();
     tree??=geometry(buildTree);
     setScene(true);
   }
